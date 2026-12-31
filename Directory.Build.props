@@ -1,0 +1,29 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Local default. Release builds pass the version of the tag with -p:Version. -->
+    <Version>0.0.0-dev</Version>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Static analysis">
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Also required to report unused usings (IDE0005) during the build. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Dependencies">
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Every release target must be listed, or restoring it in locked mode fails. -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64;osx-x64;osx-arm64;win-x64</RuntimeIdentifiers>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <!-- New advisories must not break unrelated builds. `make audit` turns them into errors. -->
+    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904;NU1905</WarningsNotAsErrors>
+  </PropertyGroup>
+
+</Project>

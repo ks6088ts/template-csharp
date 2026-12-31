@@ -1,0 +1,7 @@
+# Allowlist: only files needed to build the application enter the build context.
+*
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+**/bin/
+**/obj/

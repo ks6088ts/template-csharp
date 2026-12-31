@@ -55,3 +55,12 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Editors and operating systems
+.idea/
+.vs/
+*.user
+.DS_Store
+
+# Local environment files
+.env.*

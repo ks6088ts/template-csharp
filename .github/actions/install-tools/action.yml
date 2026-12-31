@@ -1,0 +1,42 @@
+name: Install tools
+description: Installs CI tools on Linux x64 in the versions pinned in .config/tools.env.
+
+inputs:
+  tools:
+    description: Space-separated names of actionlint, trivy, and zizmor.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Only a fixed directory is added to PATH, and every file in it is checksum-verified.
+    - name: Download and verify
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TOOLS: ${{ inputs.tools }}
+      run: | # zizmor: ignore[github-env]
+        source .config/tools.env
+        bin_dir="$RUNNER_TEMP/tools"
+        mkdir -p "$bin_dir"
+        for tool in $TOOLS; do
+          case "$tool" in
+            actionlint)
+              repository=rhysd/actionlint version=$ACTIONLINT_VERSION sha256=$ACTIONLINT_SHA256
+              asset="actionlint_${version}_linux_amd64.tar.gz" ;;
+            trivy)
+              repository=aquasecurity/trivy version=$TRIVY_VERSION sha256=$TRIVY_SHA256
+              asset="trivy_${version}_Linux-64bit.tar.gz" ;;
+            zizmor)
+              repository=zizmorcore/zizmor version=$ZIZMOR_VERSION sha256=$ZIZMOR_SHA256
+              asset=zizmor-x86_64-unknown-linux-gnu.tar.gz ;;
+            *)
+              echo "::error::Unknown tool '$tool'."
+              exit 1 ;;
+          esac
+          archive="$RUNNER_TEMP/$asset"
+          gh release download "v$version" --repo "$repository" --pattern "$asset" --output "$archive" --clobber
+          printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$bin_dir" "$(tar -tzf "$archive" | grep -E "^(\./)?$tool\$")"
+        done
+        echo "$bin_dir" >> "$GITHUB_PATH"

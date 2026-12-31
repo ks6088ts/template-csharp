@@ -1,0 +1,136 @@
+name: docker
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+  schedule:
+    # Base image vulnerabilities appear without code changes, so scan weekly as well.
+    - cron: "29 3 * * 1"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version without the "v" prefix. The tag v<version> is built and published.
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+
+permissions: {}
+
+concurrency:
+  # The suffix keeps the group unique when another workflow calls this one.
+  group: ${{ github.workflow }}-docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.version && format('refs/tags/v{0}', inputs.version) || '' }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-tools
+        with:
+          tools: trivy
+      # Same steps as `make ci-test-docker`; only the scan may warn instead of fail.
+      - run: make docker-lint
+      - run: make docker-build
+      - run: make docker-test
+      - name: Scan the image
+        id: scan
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        run: make docker-scan
+      - name: Report findings that do not block the pull request
+        if: ${{ github.event_name == 'pull_request' && steps.scan.outcome == 'failure' }}
+        run: echo "::warning title=Vulnerable image::See the scan step. The same check fails on main, in the weekly run, and on release."
+
+  publish:
+    if: ${{ inputs.version != '' }}
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          persist-credentials: false
+      - name: Validate Docker Hub credentials
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [[ -n "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]] || \
+             [[ -z "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Set both DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, or neither.' >&2
+            exit 1
+          fi
+      - name: Resolve build inputs
+        id: resolve
+        run: |
+          echo "ghcr=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: |
+            ${{ steps.resolve.outputs.ghcr }}
+            name=${{ env.DOCKERHUB_USERNAME }}/${{ github.event.repository.name }},enable=${{ env.DOCKERHUB_USERNAME != '' }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.version }}
+            type=raw,value=latest,enable=${{ !contains(inputs.version, '-') }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # No emulation is needed: the runtime stage only copies files.
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            VERSION=${{ inputs.version }}
+            REVISION=${{ steps.resolve.outputs.revision }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.resolve.outputs.ghcr }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
