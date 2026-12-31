@@ -1,0 +1,19 @@
+{
+  "name": "template-csharp",
+  // https://mcr.microsoft.com/en-us/artifact/mar/devcontainers/dotnet/tags
+  "image": "mcr.microsoft.com/devcontainers/dotnet:3.0.1-10.0-noble",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "editorconfig.editorconfig",
+        "github.vscode-github-actions",
+        "ms-dotnettools.csdevkit"
+      ]
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "remoteUser": "vscode"
+}

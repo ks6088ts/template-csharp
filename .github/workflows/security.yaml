@@ -1,0 +1,71 @@
+name: security
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+  schedule:
+    # New advisories appear without code changes, so scan weekly as well.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Results depend only on the change itself, so failures always block.
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-tools
+        with:
+          tools: trivy
+      - name: Scan for secrets and misconfigurations
+        run: make scan-fs
+
+  # Private repositories need GitHub Code Security for this action.
+  dependency-review:
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+
+  # New advisories appear without code changes. They only warn on pull requests, so
+  # unrelated work can merge; dependency-review still blocks vulnerable additions.
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Audit NuGet packages
+        id: audit
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        run: make audit
+      - name: Report findings that do not block the pull request
+        if: ${{ github.event_name == 'pull_request' && steps.audit.outcome == 'failure' }}
+        run: echo "::warning title=Vulnerable packages::See the audit step. The same check fails on main and in the weekly run."
