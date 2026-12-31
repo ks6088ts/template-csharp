@@ -44,7 +44,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      # New repositories may have the dependency graph turned off, and a workflow cannot
+      # turn it on. Any other error still fails in the review step.
+      - name: Check that the dependency graph is enabled
+        id: graph
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          response=$(gh api --include "repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE...$HEAD" 2>/dev/null || true)
+          status=$(head -n 1 <<< "$response" | cut -d ' ' -f 2)
+          if [[ "$status" == 403 || "$status" == 404 ]]; then
+            echo "::warning title=Dependency review skipped::Enable the dependency graph. See the repository settings in docs/ci-cd.md."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ steps.graph.outputs.enabled != 'false' }}
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
 

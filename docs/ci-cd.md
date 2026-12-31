@@ -17,7 +17,7 @@
 | Check | Pull request | `main`, weekly | Release |
 | --- | --- | --- | --- |
 | Secrets, misconfigurations | fails | fails | — |
-| Vulnerable packages added by the pull request | fails | — | — |
+| Vulnerable packages added by the pull request | fails (needs the dependency graph) | — | — |
 | Known vulnerabilities in NuGet packages | warns | fails | — |
 | Fixable HIGH and CRITICAL image vulnerabilities | warns | fails | fails |
 
@@ -25,6 +25,9 @@ The last two can appear without a code change, so they only warn on pull request
 red run on `main` or in the weekly schedule means that a package or a base image needs
 an update. CodeQL reports alerts on the pull request; to make them block merging, add
 a code scanning rule to the ruleset.
+
+Without the dependency graph, `dependency-review` passes with a warning and checks
+nothing. Apply the [repository settings](#repository-settings) to turn it on.
 
 ## Release
 
@@ -67,7 +70,7 @@ applies them once per repository. Some need a paid plan in private repositories.
 fills in `{owner}` and `{repo}`.
 
 ```shell
-# Dependabot alerts and security updates
+# Dependency graph, Dependabot alerts, and security updates
 gh api -X PUT 'repos/{owner}/{repo}/vulnerability-alerts'
 gh api -X PUT 'repos/{owner}/{repo}/automated-security-fixes'
 # Secret scanning with push protection

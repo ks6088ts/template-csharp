@@ -32,6 +32,7 @@ When a decision changes, edit its row; Git keeps the history.
 | Central package management and lock files | One place for versions; restores are reproducible and verified by hash | — |
 | No `nuget.config` | Many organizations require their own feed, and lock files already detect replaced packages | packages come from more than one feed; then add package source mapping |
 | Known vulnerabilities warn on pull requests and fail on `main` | One new advisory would otherwise block every pull request, including the fix for another one | — |
+| Dependency review only warns when the dependency graph is off | Otherwise the first pull request of a new repository fails until an administrator changes a setting. The NuGet audit still runs | GitHub always enables the graph |
 | Dependabot waits seven days | Compromised releases are often found within days. The wait does not apply to security updates | — |
 | CI tools are downloaded from GitHub releases and checked against a stored SHA-256 | One small mechanism for all tools, without third-party actions or `curl` piped to a shell | — |
 | Trivy, limited to secrets, misconfigurations, images, and the SBOM | One tool for four jobs. It was affected by a supply-chain compromise in 2026, so its checksum is pinned and it never runs in a job with write permissions | NuGet or GitHub features cover these jobs |
